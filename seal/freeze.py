@@ -3,6 +3,8 @@ from dataclasses import asdict
 
 from seal.lookup import get_seal, get_seal_for_take
 from seal.provenance import bind_provenance
+from switch.store import find_switch_take
+from switch.seal import freeze_switch_take
 from take.finish import finish_take
 
 
@@ -29,6 +31,8 @@ def freeze_take(db, take_id):
     existing = get_seal_for_take(db, take_id)
     if existing is not None:
         return existing
+    if find_switch_take(db, take_id) is not None:
+        return freeze_switch_take(db, take_id)
     closed = finish_take(db, take_id)
     provenance, actual = bind_provenance(db, closed)
     cursor = db.execute('''

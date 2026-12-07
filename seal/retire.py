@@ -24,7 +24,12 @@ def retire_take_readback(db, take_id):
     seal = get_seal_for_take(db, take_id)
     if seal is None:
         raise WorkshopError('seal_required', 'Seal the take before retiring its readback', 409)
-    if seal.provenance.run_id != take.run_id:
+    provenance_run_id = (
+        seal.provenance['run_id']
+        if isinstance(seal.provenance, dict)
+        else seal.provenance.run_id
+    )
+    if provenance_run_id != take.run_id:
         raise WorkshopError('run_mismatch', 'Seal and take refer to different runs', 409)
     if not _is_retired(db, seal.id):
         if not retire_readback(db, take.run_id):

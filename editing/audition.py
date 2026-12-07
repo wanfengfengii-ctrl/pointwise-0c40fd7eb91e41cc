@@ -39,10 +39,12 @@ def create_audition(db, seal_id, program_id, start, stop):
     selection = select_sources(db, seal_id, program_id, start, stop)
     mix = mix_excerpt(align_selection(selection))
     samples = None if mix.samples is None else json.dumps(mix.samples)
+    provenance = selection.seal.provenance
+    shift = provenance['shift'] if isinstance(provenance, dict) else provenance.shift
     cursor = db.execute('''
         INSERT INTO auditions (seal_id, program_id, shift, start, stop, samples, uncertain_positions)
         VALUES (?, ?, ?, ?, ?, ?, ?)
-    ''', (seal_id, program_id, selection.seal.provenance.shift, start, stop, samples,
+    ''', (seal_id, program_id, shift, start, stop, samples,
           json.dumps(mix.uncertain_positions)))
     return resolve_audition(db, cursor.lastrowid)
 

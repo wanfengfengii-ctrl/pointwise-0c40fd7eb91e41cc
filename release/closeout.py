@@ -26,6 +26,12 @@ from release.receipt import init_receipts, list_first_receipts
 from seal.freeze import freeze_take, init_seals
 from seal.lookup import get_seal
 from seal.retire import get_retirement_status, retire_take_readback
+from switch.policy import set_cli_policy
+from switch.service import (
+    decide_switch, exchange_document, open_switch_take, query_switch,
+    receive_switch_meter, register_switch, send_monitor_segment,
+)
+from switch.store import find_switch_take, init_switch_tables, switch_coverage
 from take.coverage import init_meter_samples, measure_coverage, record_meter_chunk
 from take.meter import simulate_meter, validate_voice_samples
 from take.session import get_take, init_takes, open_take
@@ -43,6 +49,7 @@ def initialize_workshop(path):
             init_catalog, init_publications, init_stations, init_settings,
             init_playouts, init_readbacks, init_takes, init_meter_samples,
             init_seals, init_auditions, init_films, init_receipts,
+            init_switch_tables,
         ):
             initialize(db)
 
@@ -68,7 +75,10 @@ def _start_take(db, run_id, start, stop, sample_start, samples):
 
 
 def _read_take(db, take_id):
-    return {'take': get_take(db, take_id), 'coverage': measure_coverage(db, take_id)}
+    take = get_take(db, take_id)
+    if find_switch_take(db, take_id) is not None:
+        return {'take': take, 'coverage': switch_coverage(db, take_id)}
+    return {'take': take, 'coverage': measure_coverage(db, take_id)}
 
 
 def _issue(db, request_id, audition_id):
@@ -88,6 +98,7 @@ _GET = {
     '/auditions': (resolve_audition, 'audition_id', int),
     '/films': (collect_film, 'film_id', int),
     '/closeout': (list_closeout, 'shift', str),
+    '/monitor-switches': (query_switch, 'request_id', str),
 }
 _POST = {
     '/drafts': register_draft,
@@ -102,6 +113,12 @@ _POST = {
     '/retirements': retire_take_readback,
     '/auditions': create_audition,
     '/films': _issue,
+    '/switch-takes': open_switch_take,
+    '/monitor-switches': register_switch,
+    '/monitor-decisions': decide_switch,
+    '/monitor-sends': send_monitor_segment,
+    '/monitor-exchange': exchange_document,
+    '/switch-meter': receive_switch_meter,
 }
 _PATCH = {'/drafts': update_draft, '/takes': record_meter_chunk}
 _READ_POSTS = {'/meter-simulations', '/previews'}
@@ -290,13 +307,17 @@ def main(argv=None):
     serve = commands.add_parser('serve')
     serve.add_argument('--database', required=True, type=Path)
     serve.add_argument('--port', default=8765, type=int)
+    serve.add_argument('--host', choices=('127.0.0.1',), default='127.0.0.1')
+    serve.add_argument('--policy', choices=('station', 'main'), default=None)
     commands.add_parser('demo')
     args = parser.parse_args(argv)
     if args.command == 'demo':
         _demo()
         return
+    if getattr(args, 'policy', None):
+        set_cli_policy(args.policy)
     with serve_workshop(args.database, args.port) as server:
-        print(f'Listening on http://127.0.0.1:{server.server_port}', flush=True)
+        print(f'Listening on http://{args.host}:{server.server_port}', flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

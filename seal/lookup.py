@@ -16,7 +16,13 @@ class TakeSeal:
 
 
 def _from_row(row):
-    return TakeSeal(row['id'], SealProvenance(**json.loads(row['provenance'])),
+    provenance_data = json.loads(row['provenance'])
+    if isinstance(provenance_data, dict) and provenance_data.get('kind') == 'switch':
+        # Switch seals carry segment provenance as a plain JSON object.
+        provenance = provenance_data
+    else:
+        provenance = SealProvenance(**provenance_data)
+    return TakeSeal(row['id'], provenance,
                     row['start'], row['stop'], tuple(json.loads(row['meter'])),
                     tuple(json.loads(row['actual'])))
 
